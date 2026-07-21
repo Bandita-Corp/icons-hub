@@ -1,0 +1,100 @@
+// Prisma schema for Icons Hub
+// Using SQLite for local development — change provider to "postgresql" for production
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model SearchHistory {
+  id        String   @id @default(cuid())
+  query     String
+  filters   String?  // JSON string of applied filters
+  results   Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([query])
+  @@index([createdAt])
+}
+
+/// Cache of icons seen via search — used to resolve download metadata.
+model IconCache {
+  id         String   @id // catalog id (Flaticon numeric id as string)
+  title      String
+  subtitle   String?
+  previewUrl String
+  tags       String   @default("[]") // JSON string[]
+  author     String?
+  pack       String?
+  mimeType   String   @default("image/svg+xml")
+  width      Int?
+  height     Int?
+  svgContent String? // cached SVG markup when fetched
+  source     String   @default("flaticon")
+  updatedAt  DateTime @updatedAt
+  createdAt  DateTime @default(now())
+
+  @@index([updatedAt])
+}
+
+/// Cached search result page (query + offset + limit → ordered icon ids).
+model CachedSearchPage {
+  id        String   @id @default(cuid())
+  query     String // normalized lowercase query
+  offset    Int
+  limit     Int
+  total     Int
+  hasMore   Boolean
+  itemIds   String // JSON string[] of IconCache ids in result order
+  source    String   @default("flaticon")
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+
+  @@unique([query, offset, limit])
+  @@index([query])
+  @@index([updatedAt])
+}
+
+model SavedIcon {
+  id          String   @id @default(cuid())
+  flatIconId  String   @unique
+  title       String
+  previewUrl  String
+  downloadUrl String?
+  tags        String   @default("[]") // JSON array as string (SQLite compat)
+  author      String?
+  pack        String?
+  style       String?
+  isPremium   Boolean  @default(false)
+  savedAt     DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  collections CollectionIcon[]
+
+  @@index([flatIconId])
+  @@index([savedAt])
+}
+
+model Collection {
+  id          String          @id @default(cuid())
+  name        String
+  description String?
+  icons       CollectionIcon[]
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model CollectionIcon {
+  id           String     @id @default(cuid())
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  collectionId String
+  savedIcon    SavedIcon  @relation(fields: [savedIconId], references: [id], onDelete: Cascade)
+  savedIconId  String
+  addedAt      DateTime   @default(now())
+
+  @@unique([collectionId, savedIconId])
+}

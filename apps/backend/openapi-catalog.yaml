@@ -1,0 +1,247 @@
+openapi: 3.0.3
+info:
+  title: SVG Icon Catalog API
+  version: 1.0.0
+  description: |
+    Consumer contract for SmartБотанik admin LOGO picker.
+    Base path includes Nest global prefix: /api/v1
+servers:
+  - url: http://localhost:3001/api/v1
+    description: Local development
+paths:
+  /icons/search:
+    get:
+      summary: Search SVG icons
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 48
+            default: 24
+      responses:
+        '200':
+          description: Search results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SvgIconSearchResult'
+        '400':
+          description: Empty query or bad pagination
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /icons/{id}/download:
+    get:
+      summary: Resolve download URL for an icon
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Download metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SvgIconDownloadResult'
+        '404':
+          description: Unknown id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /icons/{id}/file:
+    get:
+      summary: SVG bytes (target of downloadUrl)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: SVG file
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
+  /convert/png-to-svg:
+    post:
+      summary: Convert uploaded PNG to SVG
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Traced SVG
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
+  /convert/png-to-svg/from-url:
+    post:
+      summary: Fetch PNG URL (upgrade Flaticon CDN when possible) and convert to SVG
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url:
+                  type: string
+                  format: uri
+                iconId:
+                  type: string
+      responses:
+        '200':
+          description: Traced SVG
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
+  /convert/icons/{id}/png-to-svg:
+    get:
+      summary: Best Flaticon CDN PNG for icon id → SVG
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Traced SVG
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: PNG not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  schemas:
+    SvgIconItem:
+      type: object
+      required: [id, title, previewUrl, mimeType]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+          nullable: true
+        previewUrl:
+          type: string
+          format: uri
+        tags:
+          type: array
+          items:
+            type: string
+          nullable: true
+        mimeType:
+          type: string
+          enum: [image/svg+xml]
+        width:
+          type: number
+          nullable: true
+        height:
+          type: number
+          nullable: true
+    OffsetPaginationMeta:
+      type: object
+      required: [offset, limit, total, hasMore]
+      properties:
+        offset:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        hasMore:
+          type: boolean
+    SvgIconSearchResult:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SvgIconItem'
+        page:
+          $ref: '#/components/schemas/OffsetPaginationMeta'
+    SvgIconDownloadResult:
+      type: object
+      required: [id, title, fileName, mimeType, downloadUrl]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        fileName:
+          type: string
+        mimeType:
+          type: string
+          enum: [image/svg+xml]
+        downloadUrl:
+          type: string
+          format: uri
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - EMPTY_QUERY
+            - QUERY_TOO_LONG
+            - INVALID_PAGINATION
+            - NOT_FOUND
+            - UNAUTHORIZED
+            - FORBIDDEN
+            - RATE_LIMITED
+            - UPSTREAM_ERROR
